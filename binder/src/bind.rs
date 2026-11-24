@@ -9,6 +9,7 @@ use tracing::{info, warn};
 
 use crate::metrics;
 use crate::models::company::NewCompanySnapshot;
+use crate::models::enums::OfferStatus;
 use crate::models::job_ad::NewJobAd;
 use crate::models::messages::CommonJobAdDto;
 use crate::models::skill::NewSkillSnapshot;
@@ -183,6 +184,17 @@ async fn upsert_data(data: &[CommonJobAdDto], pool: &Pool<Postgres>) -> Result<u
         CompanySnapshotRepository::get_all(pool),
     )?;
 
+    let incoming_job_ads: HashSet<(_, &str)> = data
+        .iter()
+        .map(|ja| (ja.source_site, ja.id.as_str()))
+        .collect();
+    let reseen_job_ad_ids: Vec<i32> = existing_job_ads
+        .iter()
+        .filter(|ja| matches!(ja.offer_status, OfferStatus::NewlyAdded))
+        .filter(|ja| incoming_job_ads.contains(&(ja.job_site, ja.external_id.as_str())))
+        .map(|ja| ja.job_ad_id)
+        .collect();
+
     let existing_job_ads: HashSet<(_, &str)> = existing_job_ads
         .iter()
         .map(|ja| (ja.job_site, ja.external_id.as_str()))
@@ -296,13 +308,20 @@ async fn upsert_data(data: &[CommonJobAdDto], pool: &Pool<Postgres>) -> Result<u
         }
     }
 
+    let activated = if reseen_job_ad_ids.is_empty() {
+        0
+    } else {
+        JobAdRepository::set_active_batch(&mut *tx, &reseen_job_ad_ids).await?
+    };
+
     tx.commit().await?;
 
     info!(
-        "Upsert complete: {} total, {} new in {}ms.",
+        "Upsert complete in {}ms: {} total, {} new, {} activated.",
+        start.elapsed().as_millis(),
         data.len(),
         inserted,
-        start.elapsed().as_millis()
+        activated
     );
     Ok(inserted)
 }

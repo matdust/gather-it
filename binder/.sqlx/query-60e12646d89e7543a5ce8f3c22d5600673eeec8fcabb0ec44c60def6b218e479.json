@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE job_ad SET offer_status = 'active'\n            WHERE job_ad_id = ANY($1) AND offer_status = 'newly_added'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "60e12646d89e7543a5ce8f3c22d5600673eeec8fcabb0ec44c60def6b218e479"
+}

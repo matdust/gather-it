@@ -164,6 +164,24 @@ impl JobAdRepository {
         Ok(())
     }
 
+    pub async fn set_active_batch<'e, E>(
+        executor: E,
+        job_ad_ids: &[i32],
+    ) -> Result<u64, sqlx::Error>
+    where
+        E: sqlx::Executor<'e, Database = sqlx::Postgres>,
+    {
+        let result = sqlx::query!(
+            r#"UPDATE job_ad SET offer_status = 'active'
+            WHERE job_ad_id = ANY($1) AND offer_status = 'newly_added'"#,
+            job_ad_ids,
+        )
+        .execute(executor)
+        .await?;
+
+        Ok(result.rows_affected())
+    }
+
     pub async fn set_inactive_batch<'e, E>(
         executor: E,
         job_ad_ids: &[i32],
